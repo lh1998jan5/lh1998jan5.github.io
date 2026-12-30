@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f7f2ea" />
+    <title>独立 Blog 2026 年终总结 · 随机浏览 | LH 小站</title>
+    <meta
+      name="description"
+      content="收录独立博客作者的 2026 年终总结、年度回顾与年度记录。每一次随机，都是走进一个陌生人的一年。"
+    />
+    <meta
+      name="keywords"
+      content="2026年终总结,年度总结,年度回顾,2026年度记录,独立博客,随机浏览,Year in Review 2026"
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="LH 小站" />
+    <meta property="og:title" content="独立 Blog 2026 年终总结 · 随机浏览" />
+    <meta
+      property="og:description"
+      content="每次随机打开一篇陌生博主的 2026 年度总结，看见另一种生活。"
+    />
+    <meta property="og:locale" content="zh_CN" />
+    <meta name="twitter:card" content="summary" />
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="assets/styles.css" />
+  </head>
+  <body>
+    <div class="app" id="app">
+      <aside class="sidebar" id="sidebar" aria-label="浏览控制与阅读轨迹">
+        <header class="brand">
+          <a class="site-home" href="../" aria-label="返回 LH 小站首页">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M19 12H5" />
+              <path d="m11 18-6-6 6-6" />
+            </svg>
+            <span>LH 小站</span>
+          </a>
+          <p class="brand-kicker">
+            <span class="live-dot" aria-hidden="true"></span>
+            YEAR IN REVIEW · 2026
+          </p>
+          <h1>
+            独立 Blog<br />
+            <span class="brand-year">2026</span> 年终总结
+          </h1>
+          <p class="brand-sub">随机走进一个陌生人的一年。</p>
+        </header>
+
+        <button class="random-button" id="randomButton" type="button">
+          <span class="random-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M16 3h5v5" />
+              <path d="M4 20 21 3" />
+              <path d="M21 16v5h-5" />
+              <path d="m15 15 6 6" />
+              <path d="m4 4 5 5" />
+            </svg>
+          </span>
+          <span class="random-copy">
+            <span class="random-label" id="randomLabel">随机翻一篇</span>
+            <span class="random-hint" id="randomHint">还没读过的文章</span>
+          </span>
+          <span class="count-badge" id="countBadge" aria-label="剩余篇数">
+            <strong id="remainingCount">0</strong>
+            <small>篇</small>
+          </span>
+        </button>
+
+        <div class="progress-row">
+          <span id="visitedSummary">已读 0 / 共 0 篇</span>
+          <span class="source-tag">RSS · 独立博客</span>
+        </div>
+
+        <section class="history" aria-labelledby="historyTitle">
+          <div class="section-head">
+            <h2 id="historyTitle">阅读轨迹</h2>
+            <span class="history-count" id="historyCount">0</span>
+          </div>
+          <ol class="site-list" id="historyList"></ol>
+          <div class="history-empty" id="historyEmpty">
+            <span class="empty-mark" aria-hidden="true">✳</span>
+            <p>第一篇正在路上。</p>
+          </div>
+        </section>
+
+        <footer class="sidebar-footer">
+          <p>
+            收录 <strong id="footerTotal">0</strong> 篇 · 更新于
+            <time id="updatedAt" datetime="2026-12-30">2026.12.30</time>
+          </p>
+          <p class="footer-links">
+            <a href="../">LH 小站</a>
+            <span aria-hidden="true">·</span>
+            <a href="https://www.trumandu.top/2024-summary" target="_blank" rel="noopener noreferrer">灵感：TrumanDu</a>
+            <span aria-hidden="true">·</span>
+            <a href="https://box.save-web.org/" target="_blank" rel="noopener noreferrer">数据索引：SaveWeb</a>
+          </p>
+          <p class="footer-note">仅作年终总结索引，文章版权归原作者。</p>
+        </footer>
+      </aside>
+
+      <main class="reader">
+        <header class="reader-bar">
+          <button class="menu-button" id="menuButton" type="button" aria-label="打开侧栏" aria-expanded="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+          </button>
+
+          <div class="reader-context">
+            <span class="current-blog" id="currentBlog">正在挑选</span>
+            <h2 class="current-title" id="currentTitle">遇见一位陌生博主…</h2>
+          </div>
+
+          <div class="reader-actions">
+            <a class="ghost-button" id="openOriginal" href="#" target="_blank" rel="noopener noreferrer" aria-label="打开原文">
+              <span class="action-label">打开原文</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M7 17 17 7" />
+                <path d="M8 7h9v9" />
+              </svg>
+            </a>
+            <button class="next-button" id="nextButton" type="button" aria-label="随机前往下一站">
+              <span class="action-label" id="nextLabel">下一站</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 12h14" />
+                <path d="m13 6 6 6-6 6" />
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <section class="reader-stage" id="readerStage" aria-label="文章内容">
+          <div class="loading-panel" id="loadingPanel">
+            <span class="spinner" aria-hidden="true"></span>
+            <span class="loading-label" id="loadingLabel">正在打开文章…</span>
+          </div>
+
+          <iframe
+            class="article-frame"
+            id="articleFrame"
+            title="2026 年终总结文章"
+            src="about:blank"
+            loading="eager"
+            referrerpolicy="no-referrer"
+            hidden
+          ></iframe>
+
+          <div class="blocked-panel" id="blockedPanel" hidden>
+            <div class="blocked-card">
+              <p class="blocked-eyebrow">ORIGINAL SITE</p>
+              <h3>原站没有开放嵌入</h3>
+              <p class="blocked-copy">
+                这篇总结所在的站点禁止被其他网站内嵌展示。这里尊重原站设置，不绕过限制；点击下方按钮即可完整阅读。
+              </p>
+              <p class="blocked-excerpt" id="blockedExcerpt"></p>
+              <a class="primary-button" id="blockedOpen" href="#" target="_blank" rel="noopener noreferrer">
+                打开原文阅读
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M7 17 17 7" />
+                  <path d="M8 7h9v9" />
+                </svg>
+              </a>
+              <p class="blocked-host" id="blockedHost"></p>
+            </div>
+          </div>
+
+          <div class="empty-panel" id="emptyPanel" hidden>
+            <div class="empty-card">
+              <p class="blocked-eyebrow">NOTHING HERE YET</p>
+              <h3>还没有可浏览的文章</h3>
+              <p class="blocked-copy">数据还在路上，稍后再来看看。</p>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <div class="overlay" id="overlay" aria-hidden="true"></div>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <noscript>
+      <div class="noscript">这个页面需要 JavaScript 才能随机展示文章。请启用后刷新。</div>
+    </noscript>
+
+    <script src="assets/data.js"></script>
+    <script src="assets/app.js"></script>
+  </body>
+</html>

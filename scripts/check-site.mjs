@@ -1,19 +1,12 @@
 #!/usr/bin/env node
 /* =========================================================
-   scripts/check-site.mjs — 上传 GitHub Pages 前自检
+   LH 小站 — 上传 GitHub Pages 之前自检
    ---------------------------------------------------------
-   用法：node scripts/check-site.mjs
+   用法（在站点根目录）：
+     node scripts/check-site.mjs
 
-   检查内容：
-   1. 入口文件、.nojekyll、viewport 是否齐全
-   2. holidays.config.js 里列的背景图是否都存在（区分大小写）
-   3. 每张背景图的 1280 / 2560 变体是否存在（缺了只会退回原图，不算错误）
-   4. 有没有写死根路径（/xxx）导致项目页 404
-   5. 单个文件是否超过 GitHub 的 100MB 限制、仓库是否过大
-   6. 是否存在只差大小写的重名文件（GitHub Pages 在 Linux 上区分大小写，
-      本地 macOS 可能看不出问题）
-
-   有「✗」时退出码为 1，可以直接挂在提交前的检查里。
+   检查首页、假期倒计时、2026 年终总结三页及其本地资源。
+   不依赖网络，不需要安装任何 npm 包。
    ========================================================= */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,19 +14,20 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const VARIANTS = ['1280', '2560'];
-const MB_LIMIT_GITHUB = 100;
-const MB_WARN = 50;
-const SITE_WARN = 1024; // GitHub Pages 站点建议 1GB 以内
+const PAGES = [
+  { name: '首页', file: 'index.html' },
+  { name: '假期倒计时', file: 'holiday/index.html' },
+  { name: '2026 年终总结', file: '2026-summary/index.html' },
+];
 
 let problems = 0;
 let warnings = 0;
 const ok = (m) => console.log('  ✓ ' + m);
 const warn = (m) => { warnings++; console.log('  ! ' + m); };
 const bad = (m) => { problems++; console.log('  ✗ ' + m); };
-
-const rel = (p) => path.relative(root, p) || '.';
 const exists = (p) => fs.existsSync(p);
+const rel = (p) => path.relative(root, p) || '.';
+const read = (p) => fs.readFileSync(p, 'utf8');
 
 function walk(dir, out = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -47,104 +41,171 @@ function walk(dir, out = []) {
 
 console.log('\n检查目录：' + root + '\n');
 
-/* ---------- 1. 关键文件 ---------- */
+/* ---------- 1. GitHub Pages 基础 ---------- */
 console.log('【入口与 GitHub Pages】');
-const indexPath = path.join(root, 'index.html');
-if (!exists(indexPath)) bad('缺少 index.html（GitHub Pages 的默认入口）');
-else {
-  const html = fs.readFileSync(indexPath, 'utf8');
-  const hasViewport = /<meta\s+name="viewport"[^>]*width=device-width/i.test(html);
-  const hasConfig = /<script[^>]+src="\.?\/?holidays\.config\.js"/.test(html);
-  const hasNoJekyll = exists(path.join(root, '.nojekyll'));
+if (exists(path.join(root, '.nojekyll'))) ok('存在 .nojekyll，GitHub Pages 不会跑 Jekyll 处理');
+else bad('缺少 .nojekyll：GitHub Pages 可能忽略部分静态文件');
 
-  if (hasViewport) ok('viewport 已声明，支持手机自适应');
-  else bad('index.html 缺少 viewport meta，手机上会按桌面宽度缩放');
-
-  if (hasConfig) ok('已按相对路径引入 holidays.config.js（项目页 / 自定义域名都能用）');
-  else warn('没有找到 holidays.config.js 的 <script src>，页面会只用内置数据');
-
-  if (hasNoJekyll) ok('存在 .nojekyll，GitHub Pages 不会跑 Jekyll 处理');
-  else bad('缺少 .nojekyll：GitHub Pages 会走 Jekyll，可能导致部分文件不被发布');
+for (const page of PAGES) {
+  const full = path.join(root, page.file);
+  if (!exists(full)) { bad('缺少页面：' + page.file); continue; }
+  const html = read(full);
+  const viewport = /<meta\s+name="viewport"[^>]*width=device-width/i.test(html);
+  const title = (html.match(/<title>([^<]+)<\/title>/i) || [])[1];
+  if (viewport) ok(`${page.name}：${page.file} 已声明 viewport`);
+  else bad(`${page.file} 缺少 viewport meta`);
+  if (title) ok(`${page.name}：标题「${title}」`);
+  else bad(`${page.file} 缺少 title`);
 }
 
-/* ---------- 2. 根路径 / 外链 ---------- */
-const htmlText = exists(indexPath) ? fs.readFileSync(indexPath, 'utf8') : '';
-const rootAbs = [...htmlText.matchAll(/(?:src|href)="(\/[^/][^"]*)"/g)].map((m) => m[1]);
-if (rootAbs.length) bad('存在写死根路径的引用：' + rootAbs.join(', ') + '（项目页会 404）');
-else ok('没有写死根路径的 src/href');
+/* ---------- 2. 本地链接索引 ---------- */
+console.log('\n【本地链接】');
+function checkPageLinks(page) {
+  const full = path.join(root, page.file);
+  if (!exists(full)) return;
+  const html = read(full);
+  const refs = new Map();
+  for (const match of html.matchAll(/\b(?:src|href)\s*=\s*"([^"]+)"/g)) {
+    refs.set(match[1], 'src/href');
+  }
+  for (const match of html.matchAll(/\b(?:srcset|imagesrcset)\s*=\s*"([^"]+)"/g)) {
+    for (const part of match[1].split(',')) {
+      const url = part.trim().split(/\s+/)[0];
+      if (url) refs.set(url, 'srcset');
+    }
+  }
 
-/* ---------- 3. 配置里的背景图 ---------- */
-console.log('\n【背景图】');
-const cfgPath = path.join(root, 'holidays.config.js');
-let cfg = {};
-if (!exists(cfgPath)) {
-  warn('没有 holidays.config.js，将使用内置默认背景名');
+  let checked = 0;
+  for (const [rawRef] of refs) {
+    const ref = rawRef.trim();
+    if (!ref || ref.startsWith('#') || /^(https?:|mailto:|tel:|data:|about:|javascript:)/i.test(ref)) continue;
+    if (ref.startsWith('/')) { bad(`${page.file} 有写死根路径：${ref}`); continue; }
+    const clean = decodeURIComponent(ref.split('#')[0].split('?')[0]);
+    if (!clean) continue;
+    let target = path.resolve(path.dirname(full), clean);
+    try {
+      if (fs.statSync(target).isDirectory()) target = path.join(target, 'index.html');
+    } catch {}
+    if (!target.startsWith(root)) { bad(`${page.file} 链接跑出站点目录：${ref}`); continue; }
+    checked++;
+    if (!exists(target)) bad(`${page.file} 链接不存在：${ref}`);
+  }
+  ok(`${page.name}：检查了 ${checked} 个本地资源引用`);
+}
+
+PAGES.forEach(checkPageLinks);
+
+// 首页必须同时能进入两个二级页面。
+const homeHtml = exists(path.join(root, 'index.html')) ? read(path.join(root, 'index.html')) : '';
+for (const link of ['holiday/', '2026-summary/']) {
+  if (homeHtml.includes(`href="${link}"`)) ok(`首页包含入口：${link}`);
+  else bad(`首页缺少入口：${link}`);
+}
+
+/* ---------- 3. 假期倒计时 ---------- */
+console.log('\n【假期倒计时】');
+const holidayDir = path.join(root, 'holiday');
+const holidayIndex = path.join(holidayDir, 'index.html');
+const holidayConfigPath = path.join(holidayDir, 'holidays.config.js');
+if (exists(holidayIndex) && !read(holidayIndex).includes('src="holidays.config.js"')) {
+  bad('holiday/index.html 没有按相对路径引入同目录的 holidays.config.js');
+}
+if (!exists(holidayConfigPath)) {
+  bad('缺少 holiday/holidays.config.js');
+} else {
+  let cfg = {};
+  try {
+    const sandbox = { window: {} };
+    vm.runInNewContext(read(holidayConfigPath), sandbox, { filename: 'holiday/holidays.config.js' });
+    cfg = sandbox.window.HOLIDAY_CONFIG || {};
+    ok('holiday/holidays.config.js 语法正确');
+  } catch (e) {
+    bad('holiday/holidays.config.js 解析失败：' + e.message);
+  }
+
+  const names = Array.isArray(cfg.backgrounds) ? cfg.backgrounds.map((n) => String(n).trim()) : [];
+  if (!names.length) warn('假期背景名单为空，会尝试默认文件名');
+  let missing = 0;
+  let noVariant = 0;
+  let caseMismatch = 0;
+  for (const name of names) {
+    const base = name.replace(/^backgrounds\//, '');
+    const original = path.join(holidayDir, 'backgrounds', base);
+    if (!exists(original)) { bad('背景图不存在：holiday/backgrounds/' + base); missing++; continue; }
+    const disk = fs.readdirSync(path.dirname(original)).find((f) => f.toLowerCase() === path.basename(original).toLowerCase());
+    if (disk && disk !== path.basename(original)) {
+      bad(`背景图大小写不一致：配置 ${base}，磁盘 ${disk}`);
+      caseMismatch++;
+    }
+    for (const variant of ['1280', '2560']) {
+      if (!exists(path.join(holidayDir, 'backgrounds', variant, base))) {
+        warn(`缺少 ${variant} 变体：${base}`);
+        noVariant++;
+      }
+    }
+  }
+  if (names.length && !missing && !caseMismatch) ok(`${names.length} 张背景图存在且大小写一致`);
+  if (names.length && !noVariant) ok('1280 / 2560 两档变体齐全');
+}
+
+/* ---------- 4. 2026 年终总结 ---------- */
+console.log('\n【2026 年终总结】');
+const summaryDir = path.join(root, '2026-summary');
+const summaryDataPath = path.join(summaryDir, 'assets', 'data.js');
+const summaryEntriesPath = path.join(summaryDir, 'data', 'entries.json');
+if (!exists(summaryDataPath) || !exists(summaryEntriesPath)) {
+  bad('缺少 2026-summary/assets/data.js 或 data/entries.json');
 } else {
   try {
     const sandbox = { window: {} };
-    vm.runInNewContext(fs.readFileSync(cfgPath, 'utf8'), sandbox, { filename: 'holidays.config.js' });
-    cfg = sandbox.window.HOLIDAY_CONFIG || {};
-    ok('holidays.config.js 语法正确，可以被浏览器直接加载');
+    vm.runInNewContext(read(summaryDataPath), sandbox, { filename: '2026-summary/assets/data.js' });
+    const payload = sandbox.window.YEAR_REVIEW_DATA || {};
+    const entries = Array.isArray(payload.entries) ? payload.entries : [];
+    const source = JSON.parse(read(summaryEntriesPath));
+    const urls = new Set(entries.map((e) => e.url));
+    const blocked = entries.filter((e) => !e.embeddable).length;
+    if (!entries.length) bad('2026 年终总结没有文章数据');
+    if (urls.size !== entries.length) bad('2026 年终总结存在重复 URL');
+    if (JSON.stringify(entries) !== JSON.stringify(source.entries)) bad('entries.json 与 assets/data.js 内容不一致');
+    if (entries.some((e) => !String(e.url).startsWith('https://'))) bad('2026 年终总结存在非 HTTPS 链接');
+    ok(`2026 年终总结：${entries.length} 篇，${entries.length - blocked} 篇可嵌入，${blocked} 篇使用原文回退`);
+    if (payload.year !== 2026) bad('2026 年终总结的年份不是 2026');
   } catch (e) {
-    bad('holidays.config.js 解析失败：' + e.message);
+    bad('2026 年终总结数据校验失败：' + e.message);
   }
 }
+const summaryHtml = exists(path.join(summaryDir, 'index.html')) ? read(path.join(summaryDir, 'index.html')) : '';
+if (!summaryHtml.includes('href="../"')) bad('2026 年终总结没有返回首页的链接');
+else ok('2026 年终总结包含返回首页的链接');
+const holidayHtml = exists(holidayIndex) ? read(holidayIndex) : '';
+if (!holidayHtml.includes('href="../"')) bad('假期倒计时没有返回首页的链接');
+else ok('假期倒计时包含返回首页的链接');
 
-const names = Array.isArray(cfg.backgrounds) ? cfg.backgrounds.map((n) => String(n).trim()) : [];
-const dir = 'backgrounds';
-if (!names.length) {
-  warn('backgrounds 名单为空，页面会尝试 bg-1.jpg … bg-6.jpg');
-} else {
-  let missing = 0, noVariant = 0, mismatch = 0;
-  for (const name of names) {
-    const base = name.replace(/^backgrounds\//, '');
-    const original = path.join(root, dir, base);
-    if (!exists(original)) { bad('背景图不存在：' + path.join(dir, base)); missing++; continue; }
-
-    // 大小写是否和磁盘完全一致（macOS 默认不区分大小写，容易漏）
-    const disk = fs.readdirSync(path.dirname(original)).find((f) => f.toLowerCase() === path.basename(original).toLowerCase());
-    if (disk && disk !== path.basename(original)) {
-      bad('大小写不一致：配置写的是 ' + base + '，磁盘上是 ' + disk + '（GitHub 上会 404）');
-      mismatch++;
-    }
-
-    const lack = VARIANTS.filter((v) => !exists(path.join(root, dir, v, base)));
-    if (lack.length) { warn('缺少 ' + lack.join('/') + ' 变体：' + base + '（会自动退回原图）'); noVariant++; }
-  }
-  if (!missing && !mismatch) ok(names.length + ' 张背景图全部存在，文件名大小写一致');
-  if (!noVariant) ok('1280 / 2560 两档变体齐全（手机只下 ~100–300KB）');
-}
-
-/* ---------- 4. 体积 ---------- */
-console.log('\n【体积】');
+/* ---------- 5. 体积与文件卫生 ---------- */
+console.log('\n【体积与文件】');
 const files = walk(root);
 let total = 0;
-const big = [];
-for (const f of files) {
-  const size = fs.statSync(f).size;
+for (const file of files) {
+  if (file.endsWith('.DS_Store')) warn('发现本地 .DS_Store，已被 .gitignore 忽略，不要提交：' + rel(file));
+  const size = fs.statSync(file).size;
   total += size;
-  if (size > MB_LIMIT_GITHUB * 1024 * 1024) bad('超过 GitHub 单文件 100MB 限制：' + rel(f));
-  else if (size > MB_WARN * 1024 * 1024) big.push(rel(f) + '（' + (size / 1048576).toFixed(1) + 'MB）');
+  if (size > 100 * 1024 * 1024) bad('超过 GitHub 单文件 100MB 限制：' + rel(file));
 }
-if (big.length) warn('单个文件偏大，建议压缩：' + big.join('、'));
-
 const mb = total / 1048576;
-if (mb > SITE_WARN) bad('仓库合计 ' + mb.toFixed(1) + 'MB，超过 GitHub Pages 建议的 1GB');
-else if (mb > 500) warn('仓库合计 ' + mb.toFixed(1) + 'MB，上传和克隆会比较慢');
-else ok('仓库合计 ' + mb.toFixed(1) + 'MB（' + files.length + ' 个文件），在 GitHub Pages 限制内');
+if (mb > 1024) bad(`仓库合计 ${mb.toFixed(1)}MB，超过 GitHub Pages 建议的 1GB`);
+else ok(`仓库合计 ${mb.toFixed(1)}MB（${files.length} 个文件）`);
 
-/* ---------- 5. 只差大小写的重名 ---------- */
 const lower = new Map();
-for (const f of files) {
-  const key = rel(f).toLowerCase();
-  if (lower.has(key)) bad('只差大小写的重名文件：' + lower.get(key) + ' / ' + rel(f));
-  else lower.set(key, rel(f));
+for (const file of files) {
+  const key = rel(file).toLowerCase();
+  if (lower.has(key)) bad('只差大小写的重名文件：' + lower.get(key) + ' / ' + rel(file));
+  else lower.set(key, rel(file));
 }
 
 /* ---------- 结论 ---------- */
 console.log('');
 if (problems) {
-  console.log('结论：有 ' + problems + ' 个必须先修的问题' + (warnings ? '，' + warnings + ' 个提醒' : '') + '。\n');
+  console.log(`结论：有 ${problems} 个必须先修的问题${warnings ? `，${warnings} 个提醒` : ''}。\n`);
   process.exit(1);
 }
-console.log('结论：可以上传到 GitHub Pages' + (warnings ? '（有 ' + warnings + ' 个非阻塞提醒）' : '') + '。\n');
+console.log(`结论：可以上传到 GitHub Pages${warnings ? `（有 ${warnings} 个非阻塞提醒）` : ''}。\n`);
